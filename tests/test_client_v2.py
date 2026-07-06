@@ -854,3 +854,158 @@ def test_get_error_has_response_attribute():
         with pytest.raises(requests.exceptions.HTTPError) as exc_info:
             cli._get("https://api.jquants.com/v2/equities/master")
         assert exc_info.value.response == mock_resp
+
+
+EDINET_MAJOR_SHAREHOLDERS_RECORD: dict[str, Any] = {
+    "DocId": "S100YA84",
+    "Code": "86970",
+    "EdinetCode": "E03814",
+    "FilerName": "株式会社日本取引所グループ",
+    "FilerNameEn": "Japan Exchange Group, Inc.",
+    "DocTypeCode": "120",
+    "SubDate": "2026-06-11",
+    "SubTime": "15:00:00",
+    "PerSt": "2025-04-01",
+    "PerEn": "2026-03-31",
+    "Hldrs": [
+        {
+            "Rank": 1,
+            "HldrName": "日本マスタートラスト信託銀行株式会社（信託口）",
+            "HldrAddr": "東京都港区赤坂１丁目８番１号",
+            "ShsHeld": 175830000,
+            "ShsRatio": 0.1704,
+        },
+    ],
+}
+
+EDINET_CROSS_SHAREHOLDINGS_RECORD: dict[str, Any] = {
+    "DocId": "S100YA84",
+    "Code": "86970",
+    "EdinetCode": "E03814",
+    "FilerName": "株式会社日本取引所グループ",
+    "FilerNameEn": "Japan Exchange Group, Inc.",
+    "DocTypeCode": "120",
+    "SubDate": "2026-06-11",
+    "SubTime": "15:00:00",
+    "PerSt": "2025-04-01",
+    "PerEn": "2026-03-31",
+    "Report": {
+        "HldrName": "株式会社日本取引所グループ",
+        "HldrCode": "86970",
+        "HldrEdinetCode": "E03814",
+        "ListedIss": 0,
+        "NonListedIss": 6,
+        "Spec": [],
+        "Deem": [],
+        "SpecFn": None,
+        "DeemFn": None,
+    },
+    "Largest": None,
+    "SecondLargest": None,
+}
+
+
+def test_get_edinet_major_shareholders():
+    """get_edinet_major_shareholders が DataFrame を返し、edinet_code をクエリに渡すことを確認"""
+    ret_value = {"data": [EDINET_MAJOR_SHAREHOLDERS_RECORD]}
+
+    with patch.object(
+        jquantsapi.ClientV2, "_load_config", return_value={"api_key": "dummy_key"}
+    ), patch.object(jquantsapi.ClientV2, "_get") as mock_get:
+        mock_get.return_value.json.return_value = ret_value
+
+        cli = jquantsapi.ClientV2()
+        df = cli.get_edinet_major_shareholders(edinet_code="E03814")
+        args, kwargs = mock_get.call_args
+        assert args[0].endswith("/edinet/major-shareholders")
+        assert kwargs["params"] == {"edinet_code": "E03814"}
+        assert len(df) == 1
+        assert list(df.columns) == constants.EDINET_MAJOR_SHAREHOLDERS_COLUMNS_V2
+        assert isinstance(df.loc[0, "Hldrs"], list)
+        assert df.loc[0, "Hldrs"][0]["Rank"] == 1
+
+
+def test_get_edinet_major_shareholders_with_code_and_date():
+    """code と date_yyyymmdd がクエリパラメータに渡ることを確認"""
+    ret_value = {"data": [EDINET_MAJOR_SHAREHOLDERS_RECORD]}
+
+    with patch.object(
+        jquantsapi.ClientV2, "_load_config", return_value={"api_key": "dummy_key"}
+    ), patch.object(jquantsapi.ClientV2, "_get") as mock_get:
+        mock_get.return_value.json.return_value = ret_value
+
+        cli = jquantsapi.ClientV2()
+        cli.get_edinet_major_shareholders(code="86970", date_yyyymmdd="20260611")
+        _, kwargs = mock_get.call_args
+        assert kwargs["params"] == {"code": "86970", "date": "20260611"}
+
+
+def test_get_edinet_major_shareholders_with_pagination():
+    """pagination_key を自動処理して全件取得することを確認"""
+    page1 = {"data": [EDINET_MAJOR_SHAREHOLDERS_RECORD], "pagination_key": "next"}
+    page2 = {"data": [EDINET_MAJOR_SHAREHOLDERS_RECORD]}
+
+    with patch.object(
+        jquantsapi.ClientV2, "_load_config", return_value={"api_key": "dummy_key"}
+    ), patch.object(jquantsapi.ClientV2, "_get") as mock_get:
+        mock_get.return_value.json.side_effect = [page1, page2]
+
+        cli = jquantsapi.ClientV2()
+        df = cli.get_edinet_major_shareholders(edinet_code="E03814")
+        assert len(df) == 2
+        assert mock_get.call_count == 2
+
+
+def test_get_edinet_major_shareholders_conflict_raises():
+    """edinet_code と code の同時指定で ValueError"""
+    with patch.object(
+        jquantsapi.ClientV2, "_load_config", return_value={"api_key": "dummy_key"}
+    ):
+        cli = jquantsapi.ClientV2()
+        with pytest.raises(ValueError):
+            cli.get_edinet_major_shareholders(edinet_code="E03814", code="86970")
+
+
+def test_get_edinet_major_shareholders_empty():
+    """空データが返ったとき列定義付きの空 DataFrame を返す"""
+    ret_value: dict[str, Any] = {"data": []}
+
+    with patch.object(
+        jquantsapi.ClientV2, "_load_config", return_value={"api_key": "dummy_key"}
+    ), patch.object(jquantsapi.ClientV2, "_get") as mock_get:
+        mock_get.return_value.json.return_value = ret_value
+
+        cli = jquantsapi.ClientV2()
+        df = cli.get_edinet_major_shareholders(edinet_code="E99999")
+        assert df.empty
+        assert list(df.columns) == constants.EDINET_MAJOR_SHAREHOLDERS_COLUMNS_V2
+
+
+def test_get_edinet_cross_shareholdings():
+    """get_edinet_cross_shareholdings が DataFrame を返し、code をクエリに渡すことを確認"""
+    ret_value = {"data": [EDINET_CROSS_SHAREHOLDINGS_RECORD]}
+
+    with patch.object(
+        jquantsapi.ClientV2, "_load_config", return_value={"api_key": "dummy_key"}
+    ), patch.object(jquantsapi.ClientV2, "_get") as mock_get:
+        mock_get.return_value.json.return_value = ret_value
+
+        cli = jquantsapi.ClientV2()
+        df = cli.get_edinet_cross_shareholdings(code="86970")
+        args, kwargs = mock_get.call_args
+        assert args[0].endswith("/edinet/cross-shareholdings")
+        assert kwargs["params"] == {"code": "86970"}
+        assert len(df) == 1
+        assert list(df.columns) == constants.EDINET_CROSS_SHAREHOLDINGS_COLUMNS_V2
+        assert isinstance(df.loc[0, "Report"], dict)
+        assert df.loc[0, "Largest"] is None
+
+
+def test_get_edinet_cross_shareholdings_conflict_raises():
+    """edinet_code と code の同時指定で ValueError"""
+    with patch.object(
+        jquantsapi.ClientV2, "_load_config", return_value={"api_key": "dummy_key"}
+    ):
+        cli = jquantsapi.ClientV2()
+        with pytest.raises(ValueError):
+            cli.get_edinet_cross_shareholdings(edinet_code="E03814", code="86970")

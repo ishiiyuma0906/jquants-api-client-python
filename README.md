@@ -101,6 +101,8 @@ API レスポンスが Dataframe の形式で取得できます。
 - get_drv_bars_daily_fut - 先物日足
 - get_drv_bars_daily_opt - オプション日足
 - get_drv_bars_daily_opt_225 - 日経225オプション日足
+- get_edinet_major_shareholders - 大株主状況（EDINET）
+- get_edinet_cross_shareholdings - 政策保有株式（EDINET）
 
 ------------------ Premium plan or higher is required ------------------
 

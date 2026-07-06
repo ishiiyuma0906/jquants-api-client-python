@@ -29,6 +29,10 @@ from jquantsapi.apis.v2.derivatives import (
     DrvBarsDailyOpt225ApiV2,
     DrvBarsDailyOptApiV2,
 )
+from jquantsapi.apis.v2.edinet import (
+    EdinetCrossShareholdingsApiV2,
+    EdinetMajorShareholdersApiV2,
+)
 from jquantsapi.apis.v2.equities import (
     EqBarsDailyAmApiV2,
     EqBarsDailyApiV2,
@@ -123,6 +127,8 @@ class ClientV2:
         self._td_list_api = TdListApiV2()
         self._td_files_api = TdFilesApiV2()
         self._td_bulk_api = TdBulkApiV2()
+        self._edinet_major_shareholders_api = EdinetMajorShareholdersApiV2()
+        self._edinet_cross_shareholdings_api = EdinetCrossShareholdingsApiV2()
 
     # ------------------------------------------------------------------
     # 内部ユーティリティ
@@ -1545,3 +1551,61 @@ class ClientV2:
             dict: ``lastUpdated`` (ISO 8601) と ``url`` を含む辞書
         """
         return self._td_bulk_api.execute(self)
+
+    # ------------------------------------------------------------------
+    # EDINET 開示情報 API (v2: /edinet/*)
+    # ------------------------------------------------------------------
+    def get_edinet_major_shareholders(
+        self,
+        edinet_code: str = "",
+        code: str = "",
+        date_yyyymmdd: str = "",
+    ) -> pd.DataFrame:
+        """
+        edinet-major-shareholders: 大株主状況（EDINET）(v2: /edinet/major-shareholders)
+
+        1 行 = 1 有価証券報告書。大株主レコードは ``Hldrs`` 列に
+        ``list[dict]`` としてネストされたまま入るため、明細レベルで扱いたい場合は
+        ``pd.json_normalize(df["Hldrs"])`` 等で展開してください。
+
+        Args:
+            edinet_code: EDINETコード (例: E03814)。``code`` とは同時指定不可
+            code: 銘柄コード (5桁または4桁)。``edinet_code`` とは同時指定不可
+            date_yyyymmdd: 提出日 (YYYYMMDD or YYYY-MM-DD)
+        Returns:
+            pd.DataFrame: 書類単位の大株主データ
+        """
+        return self._edinet_major_shareholders_api.execute(
+            self,
+            edinet_code=edinet_code,
+            code=code,
+            date_yyyymmdd=date_yyyymmdd,
+        )
+
+    def get_edinet_cross_shareholdings(
+        self,
+        edinet_code: str = "",
+        code: str = "",
+        date_yyyymmdd: str = "",
+    ) -> pd.DataFrame:
+        """
+        edinet-cross-shareholdings: 政策保有株式（EDINET）(v2: /edinet/cross-shareholdings)
+
+        1 行 = 1 有価証券報告書。``Report`` / ``Largest`` / ``SecondLargest`` の 3 スコープ
+        （それぞれ ``dict``、未該当時は ``None``）と、その内側の ``Spec`` / ``Deem``
+        （``list[dict]``）はネストされたまま入ります。銘柄明細レベルで扱いたい場合は
+        ``pd.json_normalize`` 等で展開してください。
+
+        Args:
+            edinet_code: EDINETコード (例: E02367)。``code`` とは同時指定不可
+            code: 銘柄コード (5桁または4桁)。``edinet_code`` とは同時指定不可
+            date_yyyymmdd: 提出日 (YYYYMMDD or YYYY-MM-DD)
+        Returns:
+            pd.DataFrame: 書類単位の政策保有株式データ
+        """
+        return self._edinet_cross_shareholdings_api.execute(
+            self,
+            edinet_code=edinet_code,
+            code=code,
+            date_yyyymmdd=date_yyyymmdd,
+        )
